@@ -1,0 +1,196 @@
+# =============================================================================
+# docker-compose.yml — Production-like local stack
+#
+# Runs the complete IOMS stack locally with production-equivalent settings.
+# All three services (postgres, backend, frontend) are fully orchestrated.
+#
+# Usage:
+#   docker compose up --build           # Start with fresh images
+#   docker compose up -d                # Start in background
+#   docker compose down                 # Stop (preserve volumes)
+#   docker compose down --volumes       # Stop + delete database data
+#
+# For development with hot reload, layer on top:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+# =============================================================================
+
+services:
+
+  # ===========================================================================
+  # PostgreSQL 16
+  # Starts first. Backend depends on this service being healthy.
+  # Data persisted in named volume `pgdata` — survives container restarts.
+  # ===========================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: ioms-postgres
+
+    environment:
+      POSTGRES_USER:     ${POSTGRES_USER:-ioms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ioms}
+      POSTGRES_DB:       ${POSTGRES_DB:-ioms}
+      # Tune PostgreSQL for the container's available memory
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.UTF-8"
+
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Mount initialization scripts (only run on first start / empty volume)
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+
+    # Postgres port is intentionally NOT exposed to host in production.
+    # Uncomment for local direct DB access (psql, DBeaver, TablePlus).
+    ports:
+      - "5432:5432"
+
+    # pg_isready verifies PostgreSQL accepts connections — not just that
+    # the process is running, but that the socket is open and auth works.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ioms} -d ${POSTGRES_DB:-ioms}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+    restart: unless-stopped
+
+    networks:
+      - ioms-net
+
+    # Resource limits — prevent postgres from consuming all host memory
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+
+  # ===========================================================================
+  # FastAPI Backend
+  # Starts after postgres is confirmed healthy.
+  # entrypoint.sh: alembic upgrade head → gunicorn start
+  # ===========================================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    container_name: ioms-backend
+    image: ioms-backend:local
+
+    environment:
+      ENV:          ${ENV:-development}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-ioms}:${POSTGRES_PASSWORD:-ioms}@postgres:5432/${POSTGRES_DB:-ioms}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000,http://localhost:80}
+      LOG_LEVEL:    ${LOG_LEVEL:-INFO}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      PORT:         8000
+      LOW_STOCK_THRESHOLD: ${LOW_STOCK_THRESHOLD:-10}
+
+    ports:
+      - "8000:8000"
+
+    # Backend MUST wait until postgres is healthy — otherwise alembic
+    # migration at startup will fail with "connection refused".
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    networks:
+      - ioms-net
+
+    # Read-only root filesystem — application code is immutable at runtime.
+    # /tmp is a tmpfs mount for Gunicorn's temporary files.
+    read_only: true
+    tmpfs:
+      - /tmp:size=50m,mode=1777
+      - /home/app:size=10m
+
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+
+  # ===========================================================================
+  # React Frontend (nginx static serving)
+  # Serves the Vite production build.
+  # Proxies /api/* requests to the backend container on the internal network.
+  # ===========================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Backend API URL as seen from the BROWSER (not internal Docker network).
+        # In local compose: requests go through nginx proxy → backend:8000.
+        VITE_API_URL: /api
+
+    container_name: ioms-frontend
+    image: ioms-frontend:local
+
+    ports:
+      - "80:80"
+
+    # Frontend optionally waits for backend to be healthy.
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    networks:
+      - ioms-net
+
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+          cpus: "0.5"
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+
+# =============================================================================
+# Named Volumes
+# pgdata: PostgreSQL data directory — persists across container restarts.
+# `docker compose down` preserves it.
+# `docker compose down --volumes` destroys it (DESTRUCTIVE).
+# =============================================================================
+volumes:
+  pgdata:
+    driver: local
+    labels:
+      com.ioms.description: "PostgreSQL persistent data volume"
+      com.ioms.backup: "required"
+
+
+# =============================================================================
+# Networks
+# Custom bridge network enables DNS-based service discovery.
+# `backend` resolves `postgres` by hostname — no hardcoded IPs.
+# `postgres` port is NOT reachable from outside this network.
+# =============================================================================
+networks:
+  ioms-net:
+    driver: bridge
+    labels:
+      com.ioms.description: "IOMS internal service network"

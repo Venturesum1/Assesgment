@@ -1,0 +1,74 @@
+# =============================================================================
+# docker-compose.dev.yml — Development overrides
+#
+# Layer on top of docker-compose.yml for hot-reload development workflow.
+# NEVER use this in production.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+# What this changes:
+#   - Backend: uvicorn --reload (watches app/ for changes)
+#   - Backend: source code bind-mounted from host
+#   - Frontend: Vite dev server (HMR) instead of nginx static
+#   - Postgres: port exposed to host for direct DB access
+#   - Log level: DEBUG
+# =============================================================================
+
+services:
+
+  postgres:
+    # Expose postgres to host so developers can connect with DBeaver/TablePlus
+    ports:
+      - "5432:5432"
+
+
+  backend:
+    # Override: run uvicorn directly with --reload instead of gunicorn
+    # Hot reload: any change to ./backend/app/ restarts the server in ~1 second
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app
+               --host 0.0.0.0
+               --port 8000
+               --reload
+               --reload-dir /app/app
+               --log-level debug"
+
+    environment:
+      ENV:       development
+      LOG_LEVEL: DEBUG
+
+    # Bind-mount source code into container.
+    # Changes on the host are immediately visible inside the container.
+    # The named path matches WORKDIR /app in the Dockerfile.
+    volumes:
+      - ./backend/app:/app/app:ro
+      - ./backend/alembic:/app/alembic:ro
+
+    # Disable read-only filesystem for dev (uvicorn writes .pyc files to /tmp)
+    read_only: false
+
+
+  frontend:
+    # Override: run Vite dev server with HMR instead of nginx static serving
+    # Vite HMR pushes changes to the browser without full page reload
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+
+    # Bind-mount entire frontend source into container
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules   # Anonymous volume: prevents host node_modules from shadowing
+
+    # Vite dev server default port
+    ports:
+      - "5173:5173"
+
+    environment:
+      VITE_API_URL: http://localhost:8000/api
+      NODE_ENV: development
+
+    # Build args don't apply to dev (no build step)
+    build: !reset null

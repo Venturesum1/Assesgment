@@ -1,0 +1,18 @@
+import { QueryClient } from '@tanstack/react-query'
+import toast from 'react-hot-toast'
+import { getApiErrorMessage } from './utils'
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+    mutations: {
+      onError: (error) => {
+        toast.error(getApiErrorMessage(error))
+      },
+    },
+  },
+})

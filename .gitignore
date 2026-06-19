@@ -1,0 +1,58 @@
+# =============================================================================
+# .gitignore — IOMS Repository
+# =============================================================================
+
+# ---------- Secrets — NEVER commit ----------
+.env
+.env.*
+!.env.example
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.venv/
+venv/
+env/
+ENV/
+dist/
+build/
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+junit.xml
+
+# ---------- Node / Frontend ----------
+node_modules/
+frontend/dist/
+frontend/build/
+.npm/
+npm-debug.log*
+yarn-error.log*
+
+# ---------- Database Backups ----------
+backups/
+*.sql
+*.sql.gz
+*.dump
+
+# ---------- Editor / IDE ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Docker ----------
+# docker-compose.override.yml is local-only (never commit overrides with secrets)
+docker-compose.override.yml

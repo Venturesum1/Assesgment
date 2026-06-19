@@ -1,0 +1,62 @@
+# =============================================================================
+# frontend/.dockerignore
+#
+# The most critical exclusion is node_modules (500MB+).
+# Without this, every `docker build` transfers 500MB to the Docker daemon
+# before the first Dockerfile instruction even executes.
+# =============================================================================
+
+# ---------- Node dependencies ----------
+# The single most important exclusion — builds from scratch inside Docker.
+node_modules/
+npm-debug.log*
+yarn-error.log*
+.npm/
+
+# ---------- Build output ----------
+# Built inside Stage 1 by `npm run build`. Not needed as input.
+dist/
+build/
+
+# ---------- Environment files ----------
+.env
+.env.*
+!.env.example
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# ---------- Git ----------
+.git/
+.gitignore
+.gitattributes
+
+# ---------- Editor / IDE ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# ---------- Test / Lint artifacts ----------
+coverage/
+.eslintcache
+
+# ---------- Documentation ----------
+docs/
+*.md
+
+# ---------- CI / Tooling ----------
+.github/
+Makefile
+
+# ---------- Docker files (not needed in build context) ----------
+.dockerignore
+docker-compose*.yml
+Dockerfile
+
+# ---------- Deploy configs (Vercel/Netlify/etc.) ----------
+vercel.json
+netlify.toml

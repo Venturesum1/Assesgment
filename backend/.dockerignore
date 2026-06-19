@@ -1,0 +1,63 @@
+# =============================================================================
+# backend/.dockerignore
+#
+# Controls what the Docker CLI sends as the build context to the daemon.
+# Excluding large/unnecessary paths:
+#   - Dramatically reduces context transfer time
+#   - Prevents secrets (.env) from being accidentally baked into layers
+#   - Improves layer cache efficiency
+# =============================================================================
+
+# ---------- Python cache ----------
+__pycache__/
+*.py[cod]
+*.pyo
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# ---------- Virtual environments ----------
+.venv/
+venv/
+env/
+ENV/
+
+# ---------- Test artifacts ----------
+tests/
+coverage.xml
+junit.xml
+
+# ---------- Secrets — NEVER include in image ----------
+.env
+.env.*
+!.env.example
+
+# ---------- Git ----------
+.git/
+.gitignore
+.gitattributes
+
+# ---------- Editor / IDE ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# ---------- Documentation ----------
+docs/
+*.md
+
+# ---------- CI / Tooling ----------
+.github/
+Makefile
+
+# ---------- Docker files (not needed inside build context) ----------
+.dockerignore
+docker-compose*.yml
