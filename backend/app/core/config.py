@@ -28,22 +28,23 @@ class Settings(BaseSettings):
     DB_POOL_RECYCLE: int = 1800
     DB_ECHO: bool = False
 
-    # Security / business
-    CORS_ORIGINS: list[str] = []
+    # Store as plain string — parse manually to avoid pydantic-settings
+    # attempting JSON decode before our validator runs (fails on Render env vars).
+    CORS_ORIGINS: str = ""
     LOW_STOCK_THRESHOLD: int = 10
 
-    @field_validator("CORS_ORIGINS", mode="before")
-    @classmethod
-    def split_origins(cls, v: object) -> object:
-        if isinstance(v, str):
-            return [o.strip() for o in v.split(",") if o.strip()]
-        return v
+    @property
+    def cors_origins_list(self) -> list[str]:
+        raw = self.CORS_ORIGINS.strip()
+        if not raw:
+            return []
+        # Accept both: "https://a.com,https://b.com"  OR  ["https://a.com"]
+        raw = raw.strip("[]").replace('"', "").replace("'", "")
+        return [o.strip() for o in raw.split(",") if o.strip()]
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def normalize_db_url(cls, v: object) -> object:
-        """Ensure the async driver. Render/Heroku give 'postgres://' or
-        'postgresql://'; SQLAlchemy async needs 'postgresql+asyncpg://'."""
         if isinstance(v, str):
             if v.startswith("postgres://"):
                 v = v.replace("postgres://", "postgresql+asyncpg://", 1)
